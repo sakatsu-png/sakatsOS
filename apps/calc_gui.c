@@ -19,7 +19,8 @@ static char get_key_at(int r, int c) {
     if (idx == 12) return 'C'; if (idx == 13) return '0'; if (idx == 14) return '='; return '+';
 }
 
-static void draw_calc(int64_t val, char op, char hl) {
+static void render_calc_screen(int64_t val, char op, char hl, int mx, int my) {
+    gfx_clear(0x000B1120);
     int wx = 240, wy = 80, ww = 320, wh = 430;
     fill_rect(wx, wy, ww, wh, 0x001E293B);
     fill_rect(wx, wy, ww, 30, 0x000284C7);
@@ -51,19 +52,30 @@ static void draw_calc(int64_t val, char op, char hl) {
             draw_text(bx + 27, by + 25, ch_s, 0x00FFFFFF);
         }
     }
+
+    if (mx >= 0 && my >= 0) {
+        fill_rect(mx, my, 10, 10, 0x00FFFFFF);
+        draw_rect(mx, my, 10, 10, 0x00000000);
+    }
+    gfx_flip();
 }
 
 int main(void) {
-    gfx_clear(0x000B1120);
+    sleep_ms(30);
     int64_t cur = 0, stored = 0;
     char op = 0;
-    int fresh = 1, prev_btn = 0;
-    draw_calc(cur, op, 0);
+    int fresh = 1, prev_btn = 0, old_mx = -1, old_my = -1;
+    render_calc_screen(cur, op, 0, -1, -1);
 
     while (1) {
         char k = getkey();
         int mx = 0, my = 0, btn = 0;
         get_mouse(&mx, &my, &btn);
+
+        if (mx != old_mx || my != old_my) {
+            old_mx = mx; old_my = my;
+            render_calc_screen(cur, op, 0, mx, my);
+        }
 
         if (btn && !prev_btn) {
             if (mx >= 534 && mx <= 554 && my >= 85 && my <= 105) break;
@@ -106,11 +118,11 @@ int main(void) {
         }
 
         if (hit) {
-            draw_calc(cur, op, hit);
+            render_calc_screen(cur, op, hit, old_mx, old_my);
             sleep_ms(80);
-            draw_calc(cur, op, 0);
+            render_calc_screen(cur, op, 0, old_mx, old_my);
         }
-        __asm__ volatile ("pause");
+        sleep_ms(16);
     }
     return 0;
 }

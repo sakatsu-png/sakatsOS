@@ -1,3 +1,4 @@
+extern int desktop_is_active(void);
 static int last_left_btn = 0;
 static int click_latched = 0;
 static int latched_x = 0, latched_y = 0;
@@ -100,8 +101,9 @@ static void draw_cursor_at(int cx, int cy) {
 }
 
 void mouse_redraw(void) {
+    if (desktop_is_active()) return;
     bg_saved = 0;
-    draw_cursor_at(mouse_x, mouse_y);
+    // draw_cursor_at(mouse_x, mouse_y);
 }
 
 void mouse_init(void) {
@@ -127,7 +129,7 @@ void mouse_init(void) {
     mouse_write(0xF4);
     mouse_read();
 
-    draw_cursor_at(mouse_x, mouse_y);
+    // draw_cursor_at(mouse_x, mouse_y);
 }
 
 static void handle_left_click(int x, int y) {
@@ -157,9 +159,9 @@ static void handle_left_click(int x, int y) {
 
     // 3. ウィンドウ内の白いキャンバス部分ならお絵かきドットを打つ
     if (x >= 145 && x <= 650 && y >= 136 && y <= 470) {
-        restore_background();
+        // restore_background();
         fb_fill_rect(x - 2, y - 2, 5, 5, 0x002B5B84);
-        draw_cursor_at(mouse_x, mouse_y);
+        // draw_cursor_at(mouse_x, mouse_y);
     }
 }
 
@@ -191,7 +193,7 @@ void mouse_handler_c(void) {
         int dy = (int)mouse_packet[2] - ((flags & 0x20) ? 256 : 0);
 
         if (!desktop_is_active()) {
-            restore_background();
+            // restore_background();
         }
 
         mouse_x += dx;
@@ -214,7 +216,7 @@ void mouse_handler_c(void) {
             return;
         }
 
-        draw_cursor_at(mouse_x, mouse_y);
+        // draw_cursor_at(mouse_x, mouse_y);
         if (left_btn && !prev_left_btn) {
             handle_left_click(mouse_x, mouse_y);
         }

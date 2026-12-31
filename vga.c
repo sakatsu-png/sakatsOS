@@ -213,19 +213,13 @@ void print_hex(uint64_t num, uint8_t color) {
     }
 }
 
-void fb_draw_char(int px, int py, char c, uint32_t rgb_color) {
-    if (c < 32 || c > 126) return;
-    uint8_t idx = (uint8_t)(c - 32);
-
-    for (int y = 0; y < 8; y++) {
-        uint8_t row_bits = font8x8_basic[idx][y];
-        for (int x = 0; x < 8; x++) {
-            if (row_bits & (1 << x)) {
-                int dx = px + x;
-                int dy = py + y;
-                if (dx >= 0 && dy >= 0) {
-                    fb_putpixel((uint32_t)dx, (uint32_t)dy, rgb_color);
-                }
+void fb_draw_char(int x, int y, char c, uint32_t color) {
+    const uint8_t *glyph = font8x8_basic[(uint8_t)c];
+    for (int row = 0; row < 8; row++) {
+        uint8_t bits = glyph[row];
+        for (int col = 0; col < 8; col++) {
+            if (bits & (0x80 >> col)) {
+                fb_putpixel(x + col, y + row, color);
             }
         }
     }

@@ -27,15 +27,16 @@ void fb_set_double_buffer(int enable) {
 }
 
 void fb_flip(void) {
-    if (!fb_addr || !back_buffer || !use_double_buffer) return;
-    uint32_t stride = fb_pitch / 4;
-    for (uint32_t y = 0; y < fb_height; y++) {
-        uint32_t *dst_row = fb_addr + y * stride;
-        uint32_t *src_row = back_buffer + y * fb_width;
-        for (uint32_t x = 0; x < fb_width; x++) {
-            dst_row[x] = src_row[x];
-        }
-    }
+    if (!back_buffer || !fb_addr) return;
+    uint64_t qwords = ((uint64_t)fb_width * fb_height) / 2;
+    void *dst = (void *)fb_addr;
+    const void *src = (const void *)back_buffer;
+    __asm__ volatile (
+        "rep movsq"
+        : "+D"(dst), "+S"(src), "+c"(qwords)
+        :
+        : "memory"
+    );
 }
 
 int fb_is_ready(void) { return fb_addr != 0; }
@@ -79,7 +80,7 @@ void fb_draw_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color
 }
 
 void fb_clear(uint32_t color) {
-    fb_fill_rect(0, 0, fb_width, fb_height, color);
+    fb_fill_rect(0, 0, (int)fb_width, (int)fb_height, color);
 }
 
 void fb_draw_demo(void) {

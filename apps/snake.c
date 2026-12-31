@@ -59,7 +59,8 @@ int main(void) {
         // 壁衝突判定
         if (next_x < 0 || next_x >= GRID_W || next_y < 0 || next_y >= GRID_H) {
             beep(180);
-            sleep_ms(300);
+            gfx_flip();
+        sleep_ms(300);
             break;
         }
 
@@ -73,7 +74,8 @@ int main(void) {
         }
         if (hit_self) {
             beep(180);
-            sleep_ms(300);
+            gfx_flip();
+        sleep_ms(300);
             break;
         }
 
@@ -125,6 +127,7 @@ int main(void) {
         uint64_t delay = 110;
         if (score >= 100) delay = 70;
         else if (score >= 50) delay = 90;
+        gfx_flip();
         sleep_ms(delay);
     }
 

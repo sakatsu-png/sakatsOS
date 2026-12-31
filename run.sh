@@ -16,9 +16,9 @@ gcc $APP_CFLAGS -c apps/calc.c -o apps/calc.o
 ld -T apps/app.ld -o apps/calc.elf apps/calc.o
 objcopy -O binary apps/calc.elf modules/calc.bin
 
-for app in demo fib bounce breakout snake calc_gui notepad; do
+for app in demo fib bounce breakout snake calc_gui notepad browser; do
     gcc $APP_CFLAGS -c apps/${app}.c -o apps/${app}.o
-    ld -n -T apps/elf64.ld -o modules/${app}.elf apps/${app}.o
+    ld -n -z max-page-size=0x1000 -T apps/elf64.ld -o modules/${app}.elf apps/${app}.o
 done
 
 # 2. カーネルの全モジュールをコンパイル

@@ -14,9 +14,14 @@ static void cpy(char *d, const char *s, int m) {
     d[i] = '\0';
 }
 
+static void draw_app_cursor(int mx, int my) {
+    fill_rect(mx, my, 10, 10, 0x00FFFFFF);
+    draw_rect(mx, my, 10, 10, 0x00000000);
+}
+
 int main(void) {
     char names[MAX_LIST][32], buf[TEXT_MAX], msg[48];
-    int count = 0, sel = 0, len = 0, edit = 0, prev_btn = 0, dirty = 1;
+    int count = 0, sel = 0, len = 0, edit = 0, prev_btn = 0, dirty = 1, old_mx = -1, old_my = -1;
 
     sleep_ms(30);
     gfx_clear(0x00090D16);
@@ -72,11 +77,18 @@ int main(void) {
             }
             if (edit) fill_rect(cx, cy + 8, 8, 2, 0x00FACC15);
             draw_text(wx + 16, wy + 470, msg, 0x0034D399);
+            if (old_mx >= 0) draw_app_cursor(old_mx, old_my);
+            gfx_flip();
         }
 
         char k = getkey();
         int mx = 0, my = 0, btn = 0;
         get_mouse(&mx, &my, &btn);
+
+        if (mx != old_mx || my != old_my) {
+            old_mx = mx; old_my = my;
+            dirty = 1;
+        }
 
         if (btn && !prev_btn) {
             // 上部ボタン判定 (wy = 40 -> y: 44..68)

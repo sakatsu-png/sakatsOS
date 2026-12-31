@@ -69,10 +69,11 @@ static void launch_app_from_gui(const char *elf_name) {
     start_menu_open = 0;
     return_to_desktop = 1;
     user_mode_active = 1;
-    user_mode_active = 1;
     active_desktop = 0;
-    fb_set_double_buffer(0);
-    clear_screen(0x0F);
+    needs_redraw = 0;
+    fb_set_double_buffer(1);
+    fb_clear(0x000B1120);
+    fb_flip();
     exec_user_binary(elf_name);
 }
 
@@ -350,9 +351,9 @@ void desktop_on_mouse(int x, int y, int dx, int dy, int left_btn) {
                     if (y >= iy && y <= iy + 68) { prev_left = left_btn; launch_app_from_gui(app_files[i]); return; }
                 }
             } else if (x >= 106 && x <= 182) {
-                for (int i = 0; i < 3; i++) {
+                for (int i = 0; i < 4; i++) {
                     int iy = 32 + i * 86;
-                    if (y >= iy && y <= iy + 68) { open_builtin_window(i); break; }
+                    if (y >= iy && y <= iy + 68) { if (i < 3) open_builtin_window(i); else { prev_left = left_btn; launch_app_from_gui("browser.elf"); return; } break; }
                 }
             }
         }
@@ -414,18 +415,7 @@ static void draw_single_window(struct window *w, int is_focused) {
 void desktop_render_frame(void) {
     if (!active_desktop || user_mode_active || !needs_redraw) return;
     needs_redraw = 0;
-    if (cursor_only) {
-        cursor_only = 0;
-        fb_blit_rect(old_mx, old_my, 14, 20);
-        for (int y = 0; y < 18; y++)
-            for (int x = 0; x < 12; x++) {
-                uint8_t p = arrow_bmp[y][x];
-                if (p == 1) fb_putpixel_direct(cur_mx + x, cur_my + y, 0x00000000);
-                else if (p == 2) fb_putpixel_direct(cur_mx + x, cur_my + y, 0x00FFFFFF);
-            }
-        old_mx = cur_mx; old_my = cur_my;
-        return;
-    }
+
 
     for (uint32_t y = 0; y < 600 - TASKBAR_H; y++) {
         uint8_t r = 15 + (y * 20) / 600, g = 23 + (y * 45) / 600, b = 42 + (y * 75) / 600;
@@ -446,10 +436,10 @@ void desktop_render_frame(void) {
         fb_draw_string(20, iy + 52, icon_names[i], 0x00F8FAFC);
     }
 
-    const char *win_names[3] = {"Terminal", "Palette", "Paint"};
-    const char *win_tags[3]  = {">_", "COL", "ART"};
-    uint32_t win_cols[3]     = {0x001D4ED8, 0x00047857, 0x006D28D9};
-    for (int i = 0; i < 3; i++) {
+    const char *win_names[4] = {"Terminal", "Palette", "Paint", "Browser"};
+    const char *win_tags[4]  = {">_", "COL", "ART", "WEB"};
+    uint32_t win_cols[4]     = {0x001D4ED8, 0x00047857, 0x006D28D9, 0x000284C7};
+    for (int i = 0; i < 4; i++) {
         int iy = 32 + i * 86;
         fb_fill_rect(122, iy, 44, 44, win_cols[i]); fb_draw_rect(122, iy, 44, 44, 0x00FFFFFF);
         fb_draw_string(132, iy + 18, win_tags[i], 0x00FFFFFF);
@@ -491,12 +481,11 @@ void desktop_render_frame(void) {
     fb_fill_rect(744, ty + 5, 48, 24, 0x00DC2626); fb_draw_rect(744, ty + 5, 48, 24, 0x00FCA5A5);
     fb_draw_string(752, ty + 13, "Exit", 0x00FFFFFF);
 
-    fb_flip();
     for (int y = 0; y < 18; y++)
         for (int x = 0; x < 12; x++) {
             uint8_t p = arrow_bmp[y][x];
-            if (p == 1) fb_putpixel_direct(cur_mx + x, cur_my + y, 0x00000000);
-            else if (p == 2) fb_putpixel_direct(cur_mx + x, cur_my + y, 0x00FFFFFF);
+            if (p == 1) fb_putpixel(cur_mx + x, cur_my + y, 0x00000000);
+            else if (p == 2) fb_putpixel(cur_mx + x, cur_my + y, 0x00FFFFFF);
         }
-    old_mx = cur_mx; old_my = cur_my;
+    fb_flip();
 }

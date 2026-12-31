@@ -69,6 +69,14 @@ static inline void draw_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uin
     fill_rect(x + w - 1, y, 1, h, color);
 }
 
+static inline void gfx_flip(void) {
+    __asm__ volatile (
+        "mov $13, %%rax\n"
+        "syscall\n"
+        : : : "rax", "rcx", "r11", "memory"
+    );
+}
+
 static inline void gfx_clear(uint32_t color) {
     __asm__ volatile (
         "mov $6, %%rax\n"
@@ -105,6 +113,22 @@ static inline void get_mouse(int *x, int *y, int *left_btn) {
     if (x) *x = (int)(ret & 0xFFFF);
     if (y) *y = (int)((ret >> 16) & 0xFFFF);
     if (left_btn) *left_btn = (int)((ret >> 32) & 1);
+}
+
+static inline int http_get(const char *domain, char *out_buf, int max_len) {
+    uint64_t ret;
+    uint64_t a1 = (uint64_t)domain, a2 = (uint64_t)out_buf, a3 = (uint64_t)max_len;
+    __asm__ volatile (
+        "mov $14, %%rax\n"
+        "mov %1, %%rdi\n"
+        "mov %2, %%rsi\n"
+        "mov %3, %%rdx\n"
+        "syscall\n"
+        : "=a"(ret)
+        : "g"(a1), "g"(a2), "g"(a3)
+        : "rdi", "rsi", "rdx", "rcx", "r11", "memory"
+    );
+    return (int)ret;
 }
 
 static inline char getkey(void) {

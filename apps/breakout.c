@@ -112,20 +112,25 @@ int main(void) {
         }
 
         if (remaining <= 0) {
-            beep(523); sleep_ms(120);
-            beep(659); sleep_ms(120);
-            beep(784); sleep_ms(250);
+            beep(523); gfx_flip();
+        sleep_ms(120);
+            beep(659); gfx_flip();
+        sleep_ms(120);
+            beep(784); gfx_flip();
+        sleep_ms(250);
             break;
         }
 
         if (ball_y > 550) {
-            beep(180); sleep_ms(250);
+            beep(180); gfx_flip();
+        sleep_ms(250);
             break;
         }
 
         fill_rect(ball_x, ball_y, ball_sz, ball_sz, 0x00FACC15);
         fill_rect(pad_x, pad_y, pad_w, pad_h, 0x00FFFFFF);
 
+        gfx_flip();
         sleep_ms(18);
     }
 
