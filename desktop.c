@@ -1,3 +1,6 @@
+#include "pci.h"
+#include "sb16.h"
+#include "rtl8139.h"
 #include "rtl8139.h"
 #include "sb16.h"
 #include "pci.h"
@@ -41,7 +44,9 @@ static int dragging_win = -1;
 static int prev_left = 0;
 static int cur_mx = 400;
 static int cur_my = 300;
+static int old_mx = 400, old_my = 300;
 static volatile int needs_redraw = 1;
+static volatile int cursor_only = 0;
 
 static char term_buf[TERM_ROWS][TERM_COLS + 1];
 static int term_row = 0;
@@ -63,6 +68,7 @@ static const uint8_t arrow_bmp[18][12] = {
 static void launch_app_from_gui(const char *elf_name) {
     start_menu_open = 0;
     return_to_desktop = 1;
+    user_mode_active = 1;
     user_mode_active = 1;
     active_desktop = 0;
     fb_set_double_buffer(0);
@@ -117,31 +123,21 @@ static void bring_to_front(int id) {
     z_order[MAX_WINDOWS - 1] = id;
 }
 
-static void term_print_hex16(uint16_t v) {
-    const char *hex = "0123456789ABCDEF";
-    char s[5] = {hex[(v>>12)&0xF], hex[(v>>8)&0xF], hex[(v>>4)&0xF], hex[v&0xF], '\0'};
-    term_print(s);
-}
-
-static void on_pci_device_found(const struct pci_device *dev) {
-    term_print_hex16(dev->vendor_id);
-    term_putchar(':');
-    term_print_hex16(dev->device_id);
-    term_print(" ");
-    if (dev->vendor_id == 0x10EC && dev->device_id == 0x8139) term_print("[RTL8139 NIC]");
-    else if (dev->vendor_id == 0x8086 && dev->device_id == 0x100E) term_print("[Intel E1000]");
-    else if (dev->class_code == 0x03) term_print("[Display VGA]");
-    else if (dev->class_code == 0x01) term_print("[IDE/Storage]");
-    else if (dev->class_code == 0x02) term_print("[Network]");
-    else if (dev->class_code == 0x04) term_print("[Audio]");
-    else term_print("[PCI Bridge/Dev]");
-    term_putchar('\\n');
-}
-
 static void term_print_hex8(uint8_t v) {
     const char *hex = "0123456789ABCDEF";
-    char s[3] = {hex[(v >> 4) & 0xF], hex[v & 0xF], '\0'};
+    char s[3] = {hex[(v >> 4) & 0xF], hex[v & 0xF], 0};
     term_print(s);
+}
+static void term_print_hex16(uint16_t v) {
+    term_print_hex8((uint8_t)(v >> 8));
+    term_print_hex8((uint8_t)(v & 0xFF));
+}
+static void on_pci_dev(const struct pci_device *dev) {
+    term_print_hex16(dev->vendor_id); term_putchar(':'); term_print_hex16(dev->device_id);
+    if (dev->vendor_id == 0x10EC && dev->device_id == 0x8139) term_print(" [RTL8139]");
+    else if (dev->class_code == 0x03) term_print(" [VGA]");
+    else if (dev->class_code == 0x01) term_print(" [IDE]");
+    term_putchar(10);
 }
 
 static void term_exec_command(const char *cmd) {
@@ -149,7 +145,7 @@ static void term_exec_command(const char *cmd) {
     else if (d_strcmp(cmd, "help") == 0) term_print("help, clear, ls, cat, write, save, exec, beep, exit\n");
     else if (d_strcmp(cmd, "clear") == 0) term_clear();
     else if (d_strcmp(cmd, "uptime") == 0) { term_print("Uptime: "); term_print_uint(ticks / 100); term_print("s\n"); }
-    else if (d_strcmp(cmd, "lspci") == 0) { pci_scan_all(on_pci_device_found); }
+    else if (d_strcmp(cmd, "lspci") == 0) { pci_scan_all(on_pci_dev); }
         else if (d_strcmp(cmd, "net") == 0 || d_strcmp(cmd, "arp") == 0) {
         if (rtl8139_is_ready()) {
             uint8_t mac[6];
@@ -165,6 +161,47 @@ static void term_exec_command(const char *cmd) {
         } else {
             term_print("RTL8139 NIC not found.\n");
         }
+    }
+        else if (d_strcmp(cmd, "lspci") == 0) { pci_scan_all(on_pci_dev); }
+    else if (d_strcmp(cmd, "chime") == 0 || d_strcmp(cmd, "sb16") == 0) {
+        if (sb16_is_available()) { term_print("SB16 PCM Chime!\n"); sb16_play_chime(); }
+        else term_print("SB16 not found.\n");
+    }
+    else if (d_strcmp(cmd, "laser") == 0) {
+        if (sb16_is_available()) { term_print("SB16 PCM Laser!\n"); sb16_play_laser(); }
+        else term_print("SB16 not found.\n");
+    }
+    else if (d_strcmp(cmd, "net") == 0) {
+        if (rtl8139_is_ready()) {
+            uint8_t mac[6], gw_mac[6], gw_ip[4];
+            rtl8139_get_mac(mac); term_print("MAC: ");
+            for (int i = 0; i < 6; i++) { term_print_hex8(mac[i]); if (i < 5) term_putchar(':'); }
+            term_putchar(10); rtl8139_send_arp_probe();
+            for (volatile int w = 0; w < 3000000; w++) {}
+            if (rtl8139_poll_arp_reply(gw_mac, gw_ip)) {
+                term_print("GW MAC: ");
+                for (int i = 0; i < 6; i++) { term_print_hex8(gw_mac[i]); if (i < 5) term_putchar(':'); }
+                term_putchar(10);
+            }
+        } else term_print("NIC not ready.\n");
+    }
+    else if (d_strcmp(cmd, "ping") == 0) {
+        if (rtl8139_is_ready()) {
+            for (uint16_t s = 1; s <= 3; s++) {
+                uint32_t rtt = 0;
+                if (rtl8139_ping_gateway(s, &rtt) == 0) { term_print("Pong 10.0.2.2 t="); term_print_uint(rtt); term_print("ms\n"); }
+                else term_print("Timeout\n");
+            }
+        } else term_print("NIC not ready.\n");
+    }
+    else if (d_strncmp(cmd, "nslookup ", 9) == 0 || d_strcmp(cmd, "dns") == 0) {
+        const char *h = (d_strcmp(cmd, "dns") == 0) ? "example.com" : (cmd + 9);
+        uint8_t ip[4];
+        if (rtl8139_is_ready() && rtl8139_dns_lookup(h, ip) == 0) {
+            term_print(h); term_print(" -> ");
+            term_print_uint(ip[0]); term_putchar('.'); term_print_uint(ip[1]); term_putchar('.');
+            term_print_uint(ip[2]); term_putchar('.'); term_print_uint(ip[3]); term_putchar(10);
+        } else term_print("DNS failed.\n");
     }
     else if (d_strcmp(cmd, "ls") == 0) {
         for (int i = 0; i < 32; i++) { const char *n = ramfs_get_name_at(i); if (n) { term_print(" - "); term_print(n); term_putchar('\n'); } }
@@ -218,13 +255,13 @@ void desktop_start(void) {
     init_windows_closed(); term_clear(); term_cmd_len = 0;
     term_print("sakatsOS GUI Terminal\nType 'help' or 'ls'.\n> ");
     start_menu_open = 0; dragging_win = -1; prev_left = 0; active_desktop = 1;
-    fb_set_double_buffer(1); needs_redraw = 1;
+    fb_set_double_buffer(1); cursor_only = 0; needs_redraw = 1;
 }
 void desktop_resume(void) {
     start_menu_open = 0; dragging_win = -1; prev_left = 0; active_desktop = 1;
     fb_set_double_buffer(1);
     if (wins[0].visible) term_print("App finished.\n> ");
-    needs_redraw = 1;
+    cursor_only = 0; cursor_only = 0; needs_redraw = 1;
 }
 void desktop_stop(void) {
     start_menu_open = 0; active_desktop = 0; dragging_win = -1;
@@ -232,7 +269,7 @@ void desktop_stop(void) {
     print("Exited sakatsOS Desktop.\nsakatsOS> ", 0x0A);
 }
 int desktop_is_active(void) { return active_desktop; }
-void desktop_tick(void) { if (active_desktop && !user_mode_active && (ticks % 100 == 0)) needs_redraw = 1; }
+void desktop_tick(void) { if (active_desktop && !user_mode_active && (ticks % 100 == 0)) cursor_only = 0; needs_redraw = 1; }
 
 void desktop_on_key(char c) {
     if (!active_desktop || user_mode_active) return;
@@ -243,7 +280,7 @@ void desktop_on_key(char c) {
     if (c == '\n') { term_putchar('\n'); term_cmd[term_cmd_len] = '\0'; term_exec_command(term_cmd); term_cmd_len = 0; if (active_desktop) term_print("> "); }
     else if (c == '\b') { if (term_cmd_len > 0) { term_cmd_len--; term_putchar('\b'); } }
     else if (c >= 32 && c <= 126 && term_cmd_len < TERM_CMD_MAX - 1) { term_cmd[term_cmd_len++] = c; term_putchar(c); }
-    needs_redraw = 1;
+    cursor_only = 0; cursor_only = 0; needs_redraw = 1;
 }
 
 void desktop_on_mouse(int x, int y, int dx, int dy, int left_btn) {
@@ -262,7 +299,7 @@ void desktop_on_mouse(int x, int y, int dx, int dy, int left_btn) {
                 else if (item >= 4 && item <= 6) { open_builtin_window(item - 4); start_menu_open = 0; }
                 else if (item == 7) { __asm__ volatile ("cli"); outb(0x64, 0xFE); while (1) __asm__ volatile ("hlt"); }
                 else if (item == 8) { __asm__ volatile ("cli"); outw(0x604, 0x2000); outw(0xB004, 0x2000); while (1) __asm__ volatile ("hlt"); }
-                prev_left = left_btn; needs_redraw = 1; return;
+                prev_left = left_btn; cursor_only = 0; needs_redraw = 1; return;
             }
             start_menu_open = 0;
         }
@@ -273,7 +310,7 @@ void desktop_on_mouse(int x, int y, int dx, int dy, int left_btn) {
                 if (x >= tx && x <= tx + 44) open_builtin_window(i);
             }
             if (x >= 744 && x <= 792) { prev_left = left_btn; desktop_stop(); return; }
-            prev_left = left_btn; needs_redraw = 1; return;
+            prev_left = left_btn; cursor_only = 0; needs_redraw = 1; return;
         }
         int hit_win = 0;
         for (int z = MAX_WINDOWS - 1; z >= 0; z--) {
@@ -333,6 +370,7 @@ void desktop_on_mouse(int x, int y, int dx, int dy, int left_btn) {
             for (int oy = -2; oy <= 2; oy++)
                 for (int ox = -2; ox <= 2; ox++) paint_canvas[(cy + oy) * PAINT_W + (cx + ox)] = paint_color;
     }
+    cursor_only = (!just_pressed && !left_btn && dragging_win == -1) ? 1 : 0;
     prev_left = left_btn; needs_redraw = 1;
 }
 static void draw_single_window(struct window *w, int is_focused) {
@@ -376,6 +414,18 @@ static void draw_single_window(struct window *w, int is_focused) {
 void desktop_render_frame(void) {
     if (!active_desktop || user_mode_active || !needs_redraw) return;
     needs_redraw = 0;
+    if (cursor_only) {
+        cursor_only = 0;
+        fb_blit_rect(old_mx, old_my, 14, 20);
+        for (int y = 0; y < 18; y++)
+            for (int x = 0; x < 12; x++) {
+                uint8_t p = arrow_bmp[y][x];
+                if (p == 1) fb_putpixel_direct(cur_mx + x, cur_my + y, 0x00000000);
+                else if (p == 2) fb_putpixel_direct(cur_mx + x, cur_my + y, 0x00FFFFFF);
+            }
+        old_mx = cur_mx; old_my = cur_my;
+        return;
+    }
 
     for (uint32_t y = 0; y < 600 - TASKBAR_H; y++) {
         uint8_t r = 15 + (y * 20) / 600, g = 23 + (y * 45) / 600, b = 42 + (y * 75) / 600;
@@ -441,11 +491,12 @@ void desktop_render_frame(void) {
     fb_fill_rect(744, ty + 5, 48, 24, 0x00DC2626); fb_draw_rect(744, ty + 5, 48, 24, 0x00FCA5A5);
     fb_draw_string(752, ty + 13, "Exit", 0x00FFFFFF);
 
+    fb_flip();
     for (int y = 0; y < 18; y++)
         for (int x = 0; x < 12; x++) {
             uint8_t p = arrow_bmp[y][x];
-            if (p == 1) fb_putpixel(cur_mx + x, cur_my + y, 0x00000000);
-            else if (p == 2) fb_putpixel(cur_mx + x, cur_my + y, 0x00FFFFFF);
+            if (p == 1) fb_putpixel_direct(cur_mx + x, cur_my + y, 0x00000000);
+            else if (p == 2) fb_putpixel_direct(cur_mx + x, cur_my + y, 0x00FFFFFF);
         }
-    fb_flip();
+    old_mx = cur_mx; old_my = cur_my;
 }
