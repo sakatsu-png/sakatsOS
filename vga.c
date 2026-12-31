@@ -214,7 +214,9 @@ void print_hex(uint64_t num, uint8_t color) {
 }
 
 void fb_draw_char(int x, int y, char c, uint32_t color) {
-    const uint8_t *glyph = font8x8_basic[(uint8_t)c];
+    uint8_t uc = (uint8_t)c;
+    if (uc < 32 || uc > 127) return;
+    const uint8_t *glyph = font8x8_basic[uc - 32];
     for (int row = 0; row < 8; row++) {
         uint8_t bits = glyph[row];
         for (int col = 0; col < 8; col++) {
