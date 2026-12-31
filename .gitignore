@@ -1,0 +1,9 @@
+*.o
+*.bin
+*.iso
+disk.img
+isodir/
+apps/*.o
+apps/*.elf
+modules/*.bin
+modules/*.elf
