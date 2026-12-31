@@ -90,3 +90,24 @@ void fb_draw_demo(void) {
     fb_draw_rect(140, 100, 520, 380, 0x00FFFFFF);
     fb_fill_rect(632, 106, 20, 20, 0x00E04F5F);
 }
+
+void fb_blit_rect(int x, int y, int w, int h) {
+    if (!back_buffer || !fb_addr) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > (int)fb_width)  w = (int)fb_width - x;
+    if (y + h > (int)fb_height) h = (int)fb_height - y;
+    if (w <= 0 || h <= 0) return;
+
+    for (int row = 0; row < h; row++) {
+        uint32_t offset = (uint32_t)(y + row) * fb_width + (uint32_t)x;
+        for (int col = 0; col < w; col++) {
+            fb_addr[offset + col] = back_buffer[offset + col];
+        }
+    }
+}
+
+void fb_putpixel_direct(int x, int y, uint32_t color) {
+    if (!fb_addr || x < 0 || y < 0 || x >= (int)fb_width || y >= (int)fb_height) return;
+    fb_addr[(uint32_t)y * fb_width + (uint32_t)x] = color;
+}

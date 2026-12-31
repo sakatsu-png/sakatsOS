@@ -17,3 +17,5 @@ void fb_clear(uint32_t color);
 void fb_draw_demo(void);
 
 #endif
+void fb_blit_rect(int x, int y, int w, int h);
+void fb_putpixel_direct(int x, int y, uint32_t color);
