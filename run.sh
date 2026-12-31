@@ -1,12 +1,11 @@
 #!/bin/bash
 set -e
 
-CFLAGS="-m64 -ffreestanding -fno-stack-protector -mno-red-zone -Wall -Wextra"
+CFLAGS="-m64 -O0 -ffreestanding -fno-stack-protector -mno-red-zone -Wall -Wextra"
 APP_CFLAGS="-m64 -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -fno-pic -fno-pie -O0"
 
 rm -f *.o kernel.bin sakatsOS.iso
 
-# 初回のみ 16MB の仮想ハードディスクを作成（2回目以降はデータを保持！）
 if [ ! -f disk.img ]; then
     dd if=/dev/zero of=disk.img bs=1M count=16
 fi
@@ -22,7 +21,7 @@ for app in demo fib bounce breakout snake calc_gui notepad; do
     ld -n -T apps/elf64.ld -o modules/${app}.elf apps/${app}.o
 done
 
-# 2. カーネルの全モジュールをコンパイル (ata を含む)
+# 2. カーネルの全モジュールをコンパイル
 nasm -f elf64 boot.asm -o boot.o
 for src in kernel vga fb mouse sound heap idt paging ramfs multiboot task user elf desktop ata pci sb16 rtl8139; do
     gcc $CFLAGS -c ${src}.c -o ${src}.o
@@ -31,7 +30,7 @@ done
 # 3. リンク
 ld -n -T linker.ld -o kernel.bin boot.o kernel.o vga.o fb.o mouse.o sound.o heap.o idt.o paging.o ramfs.o multiboot.o task.o user.o elf.o desktop.o ata.o pci.o sb16.o rtl8139.o
 
-# 4. ISOイメージ作成とQEMU起動（仮想HDD disk.img 接続）
+# 4. ISOイメージ作成とQEMU起動（HDD + SB16オーディオ + RTL8139ネットワーク接続）
 rm -rf isodir
 mkdir -p isodir/boot/grub
 cp kernel.bin isodir/boot/kernel.bin
@@ -39,6 +38,11 @@ cp grub.cfg isodir/boot/grub/grub.cfg
 cp modules/* isodir/boot/
 grub-mkrescue -o sakatsOS.iso isodir
 
-qemu-system-x86_64 -audiodev pa,id=snd0 -machine pcspk-audiodev=snd0 -device sb16,audiodev=snd0 \
+qemu-system-x86_64 \
+    -audiodev pa,id=snd0 \
+    -machine pcspk-audiodev=snd0 \
+    -device sb16,audiodev=snd0 \
+    -netdev user,id=net0 \
+    -device rtl8139,netdev=net0 \
     -drive file=disk.img,format=raw,if=ide,bus=0,unit=0,media=disk \
     -drive file=sakatsOS.iso,format=raw,if=ide,bus=1,unit=0,media=cdrom
