@@ -1,3 +1,5 @@
+#include "rtl8139.h"
+#include "sb16.h"
 #include "desktop.h"
 #include <stdint.h>
 #include "io.h"
@@ -296,6 +298,8 @@ void kmain(uint64_t mb2_addr) {
     timer_init(100);
     idt_init();
     mouse_init();
+    sb16_init();
+    rtl8139_init();
 
     __asm__ volatile ("sti");
 

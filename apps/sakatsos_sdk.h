@@ -93,6 +93,20 @@ static inline void draw_text(int x, int y, const char *str, uint32_t color) {
     );
 }
 
+static inline void get_mouse(int *x, int *y, int *left_btn) {
+    uint64_t ret;
+    __asm__ volatile (
+        "mov $12, %%rax\n"
+        "syscall\n"
+        : "=a"(ret)
+        :
+        : "rcx", "r11", "memory"
+    );
+    if (x) *x = (int)(ret & 0xFFFF);
+    if (y) *y = (int)((ret >> 16) & 0xFFFF);
+    if (left_btn) *left_btn = (int)((ret >> 32) & 1);
+}
+
 static inline char getkey(void) {
     uint64_t ret;
     __asm__ volatile (

@@ -1,3 +1,6 @@
+static int last_left_btn = 0;
+static int click_latched = 0;
+static int latched_x = 0, latched_y = 0;
 #include "desktop.h"
 #include "mouse.h"
 #include "io.h"
@@ -202,6 +205,8 @@ void mouse_handler_c(void) {
         if (mouse_y > max_y) mouse_y = max_y;
 
         int left_btn = (flags & 0x01) != 0;
+        if (left_btn && !last_left_btn) { click_latched = 1; latched_x = mouse_x; latched_y = mouse_y; }
+        last_left_btn = left_btn;
         if (desktop_is_active()) {
             desktop_on_mouse(mouse_x, mouse_y, dx, -dy, left_btn);
             outb(0xA0, 0x20);
@@ -219,4 +224,17 @@ void mouse_handler_c(void) {
     // Slave PIC と Master PIC の両方に EOI を送信
     outb(0xA0, 0x20);
     outb(0x20, 0x20);
+}
+
+void mouse_get_state(int *x, int *y, int *left_btn) {
+    if (click_latched) {
+        if (x) *x = latched_x;
+        if (y) *y = latched_y;
+        if (left_btn) *left_btn = 1;
+        click_latched = 0;
+    } else {
+        if (x) *x = mouse_x;
+        if (y) *y = mouse_y;
+        if (left_btn) *left_btn = last_left_btn;
+    }
 }

@@ -2,141 +2,115 @@
 
 static void int_to_str(int64_t val, char *out) {
     int pos = 0;
-    if (val < 0) {
-        out[pos++] = '-';
-        val = -val;
-    }
+    if (val < 0) { out[pos++] = '-'; val = -val; }
     char tmp[24];
     int t = 0;
     if (val == 0) tmp[t++] = '0';
-    while (val > 0) {
-        tmp[t++] = '0' + (val % 10);
-        val /= 10;
-    }
-    while (t > 0) {
-        out[pos++] = tmp[--t];
-    }
+    while (val > 0) { tmp[t++] = (char)('0' + (val % 10)); val /= 10; }
+    while (t > 0) out[pos++] = tmp[--t];
     out[pos] = '\0';
 }
 
-static char get_keypad_char(int idx) {
-    const char *table = "789/456*123-C0=+";
-    return table[idx];
+static char get_key_at(int r, int c) {
+    int idx = r * 4 + c;
+    if (idx == 0) return '7'; if (idx == 1) return '8'; if (idx == 2) return '9'; if (idx == 3) return '/';
+    if (idx == 4) return '4'; if (idx == 5) return '5'; if (idx == 6) return '6'; if (idx == 7) return '*';
+    if (idx == 8) return '1'; if (idx == 9) return '2'; if (idx == 10) return '3'; if (idx == 11) return '-';
+    if (idx == 12) return 'C'; if (idx == 13) return '0'; if (idx == 14) return '='; return '+';
 }
 
-static void draw_calculator(int64_t display_val, char pending_op, char highlight_key) {
+static void draw_calc(int64_t val, char op, char hl) {
     int wx = 240, wy = 80, ww = 320, wh = 430;
-
-    fill_rect(wx + 6, wy + 6, ww, wh, 0x00090D16);
     fill_rect(wx, wy, ww, wh, 0x001E293B);
     fill_rect(wx, wy, ww, 30, 0x000284C7);
     draw_rect(wx, wy, ww, wh, 0x0038BDF8);
-    draw_text(wx + 12, wy + 11, "sakatsOS Calculator (Q: Quit)", 0x00FFFFFF);
+    draw_text(wx + 12, wy + 11, "Calculator", 0x00FFFFFF);
 
-    fill_rect(wx + 20, wy + 46, ww - 40, 64, 0x000F172A);
-    draw_rect(wx + 20, wy + 46, ww - 40, 64, 0x00475569);
+    fill_rect(wx + ww - 26, wy + 5, 20, 20, 0x00EF4444);
+    draw_text(wx + ww - 20, wy + 11, "X", 0x00FFFFFF);
 
-    char single_ch[2];
-    single_ch[1] = '\0';
+    fill_rect(wx + 20, wy + 44, ww - 40, 64, 0x000F172A);
+    char ch_s[2] = {op, '\0'};
+    if (op) draw_text(wx + 30, wy + 54, ch_s, 0x00FACC15);
 
-    if (pending_op != 0) {
-        single_ch[0] = pending_op;
-        draw_text(wx + 32, wy + 56, single_ch, 0x00FACC15);
-    }
-
-    char num_str[32];
-    int_to_str(display_val, num_str);
-    int len = (int)strlen(num_str);
-    int text_x = (wx + ww - 32) - len * 8;
-    draw_text(text_x, wy + 84, num_str, 0x0034D399);
+    char num_s[32];
+    int_to_str(val, num_s);
+    int len = (int)strlen(num_s);
+    draw_text((wx + ww - 32) - len * 8, wy + 82, num_s, 0x0034D399);
 
     for (int r = 0; r < 4; r++) {
         for (int c = 0; c < 4; c++) {
-            char k = get_keypad_char(r * 4 + c);
-            int bx = wx + 22 + c * 70;
-            int by = wy + 130 + r * 68;
-            int bw = 62, bh = 58;
-
-            uint32_t btn_bg = 0x00334155;
-            if (k == 'C') btn_bg = 0x00DC2626;
-            else if (k == '=') btn_bg = 0x00059669;
-            else if (k == '+' || k == '-' || k == '*' || k == '/') btn_bg = 0x002563EB;
-
-            if (k == highlight_key) btn_bg = 0x00F59E0B;
-
-            fill_rect(bx, by, bw, bh, btn_bg);
-            draw_rect(bx, by, bw, bh, 0x0064748B);
-
-            single_ch[0] = k;
-            draw_text(bx + 27, by + 25, single_ch, 0x00FFFFFF);
+            char k = get_key_at(r, c);
+            int bx = wx + 22 + c * 70, by = wy + 126 + r * 68;
+            uint32_t bg = (k == 'C') ? 0x00DC2626 : (k == '=') ? 0x00059669 :
+                          (k == '+' || k == '-' || k == '*' || k == '/') ? 0x002563EB : 0x00334155;
+            if (k == hl) bg = 0x00F59E0B;
+            fill_rect(bx, by, 62, 58, bg);
+            draw_rect(bx, by, 62, 58, 0x0064748B);
+            ch_s[0] = k;
+            draw_text(bx + 27, by + 25, ch_s, 0x00FFFFFF);
         }
     }
 }
 
 int main(void) {
     gfx_clear(0x000B1120);
-
-    int64_t current = 0;
-    int64_t stored = 0;
+    int64_t cur = 0, stored = 0;
     char op = 0;
-    int new_input = 1;
-
-    draw_calculator(current, op, 0);
+    int fresh = 1, prev_btn = 0;
+    draw_calc(cur, op, 0);
 
     while (1) {
-        char k = getchar();
-        if (k == 'q' || k == 'Q') {
-            break;
+        char k = getkey();
+        int mx = 0, my = 0, btn = 0;
+        get_mouse(&mx, &my, &btn);
+
+        if (btn && !prev_btn) {
+            if (mx >= 534 && mx <= 554 && my >= 85 && my <= 105) break;
+            for (int r = 0; r < 4; r++) {
+                for (int c = 0; c < 4; c++) {
+                    int bx = 262 + c * 70, by = 206 + r * 68;
+                    if (mx >= bx && mx <= bx + 62 && my >= by && my <= by + 58) {
+                        k = get_key_at(r, c);
+                    }
+                }
+            }
         }
+        prev_btn = btn;
+
+        if (k == 'q' || k == 'Q') break;
         if (k == '\n') k = '=';
         if (k == 'c') k = 'C';
 
-        char active_key = k;
-
+        char hit = k;
         if (k >= '0' && k <= '9') {
-            int digit = k - '0';
-            if (new_input) {
-                current = digit;
-                new_input = 0;
-            } else if (current < 1000000000LL && current > -1000000000LL) {
-                current = current * 10 + (current >= 0 ? digit : -digit);
-            }
-            beep(520 + digit * 30);
+            int d = k - '0';
+            cur = fresh ? d : (cur < 1000000000LL ? cur * 10 + d : cur);
+            fresh = 0;
+            beep(520 + d * 30);
         } else if (k == 'C') {
-            current = 0;
-            stored = 0;
-            op = 0;
-            new_input = 1;
+            cur = 0; stored = 0; op = 0; fresh = 1;
             beep(300);
         } else if (k == '+' || k == '-' || k == '*' || k == '/' || k == '=') {
-            if (op != 0 && !new_input) {
-                if (op == '+') current = stored + current;
-                else if (op == '-') current = stored - current;
-                else if (op == '*') current = stored * current;
-                else if (op == '/') {
-                    if (current != 0) current = stored / current;
-                    else current = 0;
-                }
+            if (op && !fresh) {
+                if (op == '+') cur = stored + cur;
+                else if (op == '-') cur = stored - cur;
+                else if (op == '*') cur = stored * cur;
+                else if (op == '/' && cur != 0) cur = stored / cur;
             }
-            if (k == '=') {
-                op = 0;
-                beep(784);
-            } else {
-                stored = current;
-                op = k;
-                beep(440);
-            }
-            new_input = 1;
+            if (k == '=') { op = 0; beep(784); }
+            else { stored = cur; op = k; beep(440); }
+            fresh = 1;
         } else {
-            active_key = 0;
+            hit = 0;
         }
 
-        if (active_key != 0) {
-            draw_calculator(current, op, active_key);
-            sleep_ms(90);
-            draw_calculator(current, op, 0);
+        if (hit) {
+            draw_calc(cur, op, hit);
+            sleep_ms(80);
+            draw_calc(cur, op, 0);
         }
+        __asm__ volatile ("pause");
     }
-
     return 0;
 }

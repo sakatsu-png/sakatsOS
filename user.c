@@ -91,6 +91,10 @@ uint64_t syscall_handler_c(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t 
         if (ramfs_write((const char *)arg1, (const char *)arg2) != 0) return (uint64_t)-1;
         ramfs_save_disk();
         return 0;
+        } else if (num == 12) {
+        int mx = 0, my = 0, btn = 0;
+        mouse_get_state(&mx, &my, &btn);
+        return ((uint64_t)(btn & 1) << 32) | ((uint64_t)(my & 0xFFFF) << 16) | (uint64_t)(mx & 0xFFFF);
     }
     return (uint64_t)-1;
 }

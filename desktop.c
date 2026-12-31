@@ -1,3 +1,6 @@
+#include "rtl8139.h"
+#include "sb16.h"
+#include "pci.h"
 #include "desktop.h"
 #include "fb.h"
 #include "vga.h"
@@ -60,6 +63,7 @@ static const uint8_t arrow_bmp[18][12] = {
 static void launch_app_from_gui(const char *elf_name) {
     start_menu_open = 0;
     return_to_desktop = 1;
+    user_mode_active = 1;
     active_desktop = 0;
     fb_set_double_buffer(0);
     clear_screen(0x0F);
@@ -113,11 +117,55 @@ static void bring_to_front(int id) {
     z_order[MAX_WINDOWS - 1] = id;
 }
 
+static void term_print_hex16(uint16_t v) {
+    const char *hex = "0123456789ABCDEF";
+    char s[5] = {hex[(v>>12)&0xF], hex[(v>>8)&0xF], hex[(v>>4)&0xF], hex[v&0xF], '\0'};
+    term_print(s);
+}
+
+static void on_pci_device_found(const struct pci_device *dev) {
+    term_print_hex16(dev->vendor_id);
+    term_putchar(':');
+    term_print_hex16(dev->device_id);
+    term_print(" ");
+    if (dev->vendor_id == 0x10EC && dev->device_id == 0x8139) term_print("[RTL8139 NIC]");
+    else if (dev->vendor_id == 0x8086 && dev->device_id == 0x100E) term_print("[Intel E1000]");
+    else if (dev->class_code == 0x03) term_print("[Display VGA]");
+    else if (dev->class_code == 0x01) term_print("[IDE/Storage]");
+    else if (dev->class_code == 0x02) term_print("[Network]");
+    else if (dev->class_code == 0x04) term_print("[Audio]");
+    else term_print("[PCI Bridge/Dev]");
+    term_putchar('\\n');
+}
+
+static void term_print_hex8(uint8_t v) {
+    const char *hex = "0123456789ABCDEF";
+    char s[3] = {hex[(v >> 4) & 0xF], hex[v & 0xF], '\0'};
+    term_print(s);
+}
+
 static void term_exec_command(const char *cmd) {
     if (!cmd[0]) return;
     else if (d_strcmp(cmd, "help") == 0) term_print("help, clear, ls, cat, write, save, exec, beep, exit\n");
     else if (d_strcmp(cmd, "clear") == 0) term_clear();
     else if (d_strcmp(cmd, "uptime") == 0) { term_print("Uptime: "); term_print_uint(ticks / 100); term_print("s\n"); }
+    else if (d_strcmp(cmd, "lspci") == 0) { pci_scan_all(on_pci_device_found); }
+        else if (d_strcmp(cmd, "net") == 0 || d_strcmp(cmd, "arp") == 0) {
+        if (rtl8139_is_ready()) {
+            uint8_t mac[6];
+            rtl8139_get_mac(mac);
+            term_print("MAC: ");
+            for (int i = 0; i < 6; i++) {
+                term_print_hex8(mac[i]);
+                if (i < 5) term_putchar(':');
+            }
+            term_print("\nSending ARP to 10.0.2.2...\n");
+            rtl8139_send_arp_probe();
+            term_print("Packet TX OK!\n");
+        } else {
+            term_print("RTL8139 NIC not found.\n");
+        }
+    }
     else if (d_strcmp(cmd, "ls") == 0) {
         for (int i = 0; i < 32; i++) { const char *n = ramfs_get_name_at(i); if (n) { term_print(" - "); term_print(n); term_putchar('\n'); } }
     } else if (d_strncmp(cmd, "cat ", 4) == 0) {
@@ -129,6 +177,22 @@ static void term_exec_command(const char *cmd) {
     } else if (d_strcmp(cmd, "save") == 0) {
         int n = ramfs_save_disk(); term_print(n >= 0 ? "Saved to Disk!\n" : "Disk error!\n");
     } else if (d_strcmp(cmd, "beep") == 0) { term_print("Beep!\n"); request_beep(523, 15); }
+    else if (d_strcmp(cmd, "chime") == 0 || d_strcmp(cmd, "sb16") == 0) {
+        if (sb16_is_available()) { term_print("SB16 PCM Chime!\n"); sb16_play_chime(); }
+        else term_print("SB16 not found.\n");
+    }
+    else if (d_strcmp(cmd, "laser") == 0) {
+        if (sb16_is_available()) { term_print("SB16 PCM Laser!\n"); sb16_play_laser(); }
+        else term_print("SB16 not found.\n");
+    }
+    else if (d_strcmp(cmd, "chime") == 0 || d_strcmp(cmd, "sb16") == 0) {
+        if (sb16_is_available()) { term_print("SB16 PCM Chime!\n"); sb16_play_chime(); }
+        else term_print("SB16 not found.\n");
+    }
+    else if (d_strcmp(cmd, "laser") == 0) {
+        if (sb16_is_available()) { term_print("SB16 PCM Laser!\n"); sb16_play_laser(); }
+        else term_print("SB16 not found.\n");
+    }
     else if (d_strncmp(cmd, "exec ", 5) == 0) { launch_app_from_gui(cmd + 5); return; }
     else if (d_strcmp(cmd, "shutdown") == 0) { __asm__ volatile ("cli"); outw(0x604, 0x2000); outw(0xB004, 0x2000); while (1) __asm__ volatile ("hlt"); }
     else if (d_strcmp(cmd, "reboot") == 0) { __asm__ volatile ("cli"); outb(0x64, 0xFE); while (1) __asm__ volatile ("hlt"); }

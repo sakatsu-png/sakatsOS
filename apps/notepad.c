@@ -3,195 +3,129 @@
 #define MAX_LIST 9
 #define TEXT_MAX 400
 
-static int is_binary_name(const char *name) {
-    int len = (int)strlen(name);
-    if (len >= 4) {
-        if (name[len-4] == '.' && name[len-3] == 'e' && name[len-2] == 'l' && name[len-1] == 'f') return 1;
-        if (name[len-4] == '.' && name[len-3] == 'b' && name[len-2] == 'i' && name[len-1] == 'n') return 1;
-    }
-    return 0;
+static int is_bin(const char *s) {
+    int n = (int)strlen(s);
+    return (n >= 4 && ((s[n-3]=='e'&&s[n-2]=='l'&&s[n-1]=='f') || (s[n-3]=='b'&&s[n-2]=='i'&&s[n-1]=='n')));
 }
 
-static void copy_str(char *dst, const char *src, int max) {
+static void cpy(char *d, const char *s, int m) {
     int i = 0;
-    while (src[i] != '\0' && i < max - 1) {
-        dst[i] = src[i];
-        i++;
-    }
-    dst[i] = '\0';
+    while (s[i] && i < m - 1) { d[i] = s[i]; i++; }
+    d[i] = '\0';
 }
 
 int main(void) {
-    char file_names[MAX_LIST][32];
-    char text_buf[TEXT_MAX];
-    char status_msg[48];
-    int file_count = 0;
-    int selected_idx = 0;
-    int text_len = 0;
-    int edit_mode = 0;
+    char names[MAX_LIST][32], buf[TEXT_MAX], msg[48];
+    int count = 0, sel = 0, len = 0, edit = 0, prev_btn = 0, dirty = 1;
 
+    sleep_ms(30);
     gfx_clear(0x00090D16);
-    copy_str(status_msg, "1-9:Select | E:Edit | N:New | S:Save", 48);
+    cpy(msg, "Click file or Edit / New / Save", 48);
 
-    // ファイル一覧取得
-    for (int i = 0; i < 32 && file_count < MAX_LIST; i++) {
-        if (file_get_name(i, file_names[file_count])) {
-            file_count++;
-        }
+    for (int i = 0; i < 32 && count < MAX_LIST; i++) {
+        if (file_get_name(i, names[count])) count++;
     }
-
-    // 初期ファイル読み込み
-    if (file_count > 0) {
-        if (is_binary_name(file_names[0])) {
-            copy_str(text_buf, "[Binary executable - view only]", TEXT_MAX);
-            text_len = (int)strlen(text_buf);
-        } else {
-            int n = file_read(file_names[0], text_buf, TEXT_MAX);
-            text_len = (n >= 0) ? n : 0;
-            text_buf[text_len] = '\0';
-        }
+    if (count > 0 && !is_bin(names[0])) {
+        int r = file_read(names[0], buf, TEXT_MAX);
+        len = (r >= 0) ? r : 0; buf[len] = '\0';
     }
 
     while (1) {
-        int wx = 60, wy = 40, ww = 680, wh = 500;
+        if (dirty) {
+            dirty = 0;
+            gfx_clear(0x00090D16);
+            int wx = 60, wy = 40, ww = 680, wh = 500;
+            fill_rect(wx, wy, ww, wh, 0x001E293B);
+            fill_rect(wx, wy, ww, 32, edit ? 0x00D97706 : 0x002563EB);
+            draw_rect(wx, wy, ww, wh, 0x0060A5FA);
+            draw_text(wx + 12, wy + 12, edit ? "Notepad [EDIT]" : "Notepad [VIEW]", 0x00FFFFFF);
 
-        fill_rect(wx + 6, wy + 6, ww, wh, 0x00090D16);
-        fill_rect(wx, wy, ww, wh, 0x001E293B);
-        fill_rect(wx, wy, ww, 30, edit_mode ? 0x00D97706 : 0x002563EB);
-        draw_rect(wx, wy, ww, wh, 0x0060A5FA);
-
-        draw_text(wx + 12, wy + 11, edit_mode ? "sakatsOS Notepad [EDIT - ESC to finish]" : "sakatsOS Notepad [VIEW - Q to quit]", 0x00FFFFFF);
-
-        // 左ペイン: ファイル一覧
-        fill_rect(wx + 12, wy + 42, 200, 410, 0x000F172A);
-        draw_rect(wx + 12, wy + 42, 200, 410, 0x00334155);
-        draw_text(wx + 20, wy + 50, "Files (1-9):", 0x0094A3B8);
-
-        char num_label[4];
-        num_label[1] = ':';
-        num_label[2] = ' ';
-        num_label[3] = '\0';
-
-        for (int i = 0; i < file_count; i++) {
-            int item_y = wy + 74 + i * 36;
-            if (i == selected_idx) {
-                fill_rect(wx + 18, item_y - 4, 188, 28, 0x001D4ED8);
+            // 上部ツールバーボタン (Edit / New / Save / X)
+            const char *btns[4] = {edit ? "Done" : "Edit", "New", "Save", "X"};
+            uint32_t bcols[4] = {0x000284C7, 0x00059669, 0x007C3AED, 0x00EF4444};
+            for (int b = 0; b < 4; b++) {
+                int bx = wx + 410 + b * 66;
+                fill_rect(bx, wy + 4, 58, 24, bcols[b]);
+                draw_text(bx + 12, wy + 12, btns[b], 0x00FFFFFF);
             }
-            num_label[0] = (char)('1' + i);
-            draw_text(wx + 24, item_y + 4, num_label, 0x00FACC15);
-            draw_text(wx + 48, item_y + 4, file_names[i], 0x00FFFFFF);
-        }
 
-        // 右ペイン: 本文表示
-        fill_rect(wx + 224, wy + 42, 444, 410, 0x000B1120);
-        draw_rect(wx + 224, wy + 42, 444, 410, edit_mode ? 0x00F59E0B : 0x00334155);
+            // 左ペイン: ファイルリスト
+            fill_rect(wx + 12, wy + 44, 200, 410, 0x000F172A);
+            for (int i = 0; i < count; i++) {
+                int iy = wy + 56 + i * 38;
+                if (i == sel) fill_rect(wx + 16, iy - 4, 192, 28, 0x001D4ED8);
+                draw_text(wx + 24, iy + 4, names[i], 0x00FFFFFF);
+            }
 
-        if (file_count > 0) {
-            draw_text(wx + 236, wy + 52, file_names[selected_idx], 0x0038BDF8);
-            fill_rect(wx + 232, wy + 68, 428, 1, 0x00334155);
-        }
-
-        int cur_x = wx + 236;
-        int cur_y = wy + 78;
-        int max_x = wx + 650;
-        char ch_str[2];
-        ch_str[1] = '\0';
-
-        for (int i = 0; i < text_len; i++) {
-            char ch = text_buf[i];
-            if (ch == '\n') {
-                cur_x = wx + 236;
-                cur_y += 14;
-            } else {
-                ch_str[0] = ch;
-                draw_text(cur_x, cur_y, ch_str, 0x00F8FAFC);
-                cur_x += 8;
-                if (cur_x >= max_x) {
-                    cur_x = wx + 236;
-                    cur_y += 14;
+            // 右ペイン: テキスト表示
+            fill_rect(wx + 224, wy + 44, 444, 410, 0x000B1120);
+            int cx = wx + 236, cy = wy + 60;
+            char cs[2] = {0, 0};
+            for (int i = 0; i < len; i++) {
+                if (buf[i] == '\n') { cx = wx + 236; cy += 14; }
+                else {
+                    cs[0] = buf[i];
+                    draw_text(cx, cy, cs, 0x00F8FAFC);
+                    cx += 8;
+                    if (cx >= wx + 650) { cx = wx + 236; cy += 14; }
                 }
             }
+            if (edit) fill_rect(cx, cy + 8, 8, 2, 0x00FACC15);
+            draw_text(wx + 16, wy + 470, msg, 0x0034D399);
         }
 
-        if (edit_mode) {
-            fill_rect(cur_x, cur_y + 8, 8, 2, 0x00FACC15);
+        char k = getkey();
+        int mx = 0, my = 0, btn = 0;
+        get_mouse(&mx, &my, &btn);
+
+        if (btn && !prev_btn) {
+            // 上部ボタン判定 (wy = 40 -> y: 44..68)
+            if (my >= 44 && my <= 68) {
+                if (mx >= 470 && mx <= 528) k = edit ? 27 : 'e';
+                else if (mx >= 536 && mx <= 594) k = 'n';
+                else if (mx >= 602 && mx <= 660) k = 's';
+                else if (mx >= 668 && mx <= 726) break;
+            }
+            // 左ファイル一覧クリック判定 (x: 76..268)
+            if (!edit && mx >= 76 && mx <= 268) {
+                for (int i = 0; i < count; i++) {
+                    int iy = 96 + i * 38;
+                    if (my >= iy - 4 && my <= iy + 24) {
+                        sel = i;
+                        if (is_bin(names[sel])) { cpy(buf, "[Binary file]", TEXT_MAX); len = (int)strlen(buf); }
+                        else { int r = file_read(names[sel], buf, TEXT_MAX); len = (r >= 0) ? r : 0; buf[len] = '\0'; }
+                        cpy(msg, "File loaded.", 48);
+                        beep(520); dirty = 1;
+                    }
+                }
+            }
         }
+        prev_btn = btn;
 
-        fill_rect(wx + 12, wy + 462, ww - 24, 26, 0x000F172A);
-        draw_text(wx + 20, wy + 471, status_msg, 0x0034D399);
-
-        // キー入力待ち
-        char k = getchar();
-
-        if (edit_mode) {
-            if (k == 27) {
-                edit_mode = 0;
-                copy_str(status_msg, "Edit done. Press S to save.", 48);
-                beep(440);
-            } else if (k == '\b') {
-                if (text_len > 0) {
-                    text_len--;
-                    text_buf[text_len] = '\0';
-                }
-            } else if (k == '\n' || (k >= 32 && k <= 126)) {
-                if (text_len < TEXT_MAX - 1) {
-                    text_buf[text_len++] = k;
-                    text_buf[text_len] = '\0';
-                }
+        if (edit) {
+            if (k == 27) { edit = 0; cpy(msg, "Edit finished.", 48); dirty = 1; }
+            else if (k == '\b' && len > 0) { buf[--len] = '\0'; dirty = 1; }
+            else if ((k == '\n' || (k >= 32 && k <= 126)) && len < TEXT_MAX - 1) {
+                buf[len++] = k; buf[len] = '\0'; dirty = 1;
             }
         } else {
-            if (k == 'q' || k == 'Q') {
-                break;
-            } else if (k >= '1' && k <= '9') {
-                int idx = k - '1';
-                if (idx < file_count) {
-                    selected_idx = idx;
-                    if (is_binary_name(file_names[selected_idx])) {
-                        copy_str(text_buf, "[Binary executable - view only]", TEXT_MAX);
-                        text_len = (int)strlen(text_buf);
-                    } else {
-                        int n = file_read(file_names[selected_idx], text_buf, TEXT_MAX);
-                        text_len = (n >= 0) ? n : 0;
-                        text_buf[text_len] = '\0';
-                    }
-                    copy_str(status_msg, "Loaded file.", 48);
-                    beep(520);
-                }
-            } else if (k == 'e' || k == 'E') {
-                if (file_count > 0 && !is_binary_name(file_names[selected_idx])) {
-                    edit_mode = 1;
-                    copy_str(status_msg, "Typing... Press ESC when done.", 48);
-                    beep(600);
-                } else {
-                    copy_str(status_msg, "Cannot edit binary file!", 48);
-                    beep(220);
-                }
+            if (k == 'q' || k == 'Q') break;
+            else if (k == 'e' || k == 'E') {
+                if (count > 0 && !is_bin(names[sel])) { edit = 1; cpy(msg, "Editing...", 48); dirty = 1; }
             } else if (k == 'n' || k == 'N') {
-                file_save("note_new.txt", "New note in sakatsOS!");
-                file_count = 0;
-                for (int i = 0; i < 32 && file_count < MAX_LIST; i++) {
-                    if (file_get_name(i, file_names[file_count])) file_count++;
-                }
-                selected_idx = file_count - 1;
-                int n = file_read(file_names[selected_idx], text_buf, TEXT_MAX);
-                text_len = (n >= 0) ? n : 0;
-                text_buf[text_len] = '\0';
-                edit_mode = 1;
-                copy_str(status_msg, "Created note_new.txt!", 48);
-                beep(660);
+                file_save("note_new.txt", "New note!");
+                count = 0;
+                for (int i = 0; i < 32 && count < MAX_LIST; i++) if (file_get_name(i, names[count])) count++;
+                sel = count - 1; len = 9; cpy(buf, "New note!", TEXT_MAX);
+                edit = 1; cpy(msg, "Created note_new.txt", 48); dirty = 1;
             } else if (k == 's' || k == 'S') {
-                if (file_count > 0 && !is_binary_name(file_names[selected_idx])) {
-                    if (file_save(file_names[selected_idx], text_buf) == 0) {
-                        copy_str(status_msg, "Saved to RAMFS & Disk!", 48);
-                        beep(784);
-                    } else {
-                        copy_str(status_msg, "Save failed!", 48);
-                        beep(220);
-                    }
+                if (count > 0 && !is_bin(names[sel])) {
+                    file_save(names[sel], buf);
+                    cpy(msg, "Saved to Disk!", 48); beep(784); dirty = 1;
                 }
             }
         }
+        sleep_ms(15);
     }
-
     return 0;
 }
