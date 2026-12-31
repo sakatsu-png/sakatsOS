@@ -218,7 +218,7 @@ void fb_draw_char(int x, int y, char c, uint32_t color) {
     for (int row = 0; row < 8; row++) {
         uint8_t bits = glyph[row];
         for (int col = 0; col < 8; col++) {
-            if (bits & (0x80 >> col)) {
+            if (bits & (1 << col)) {
                 fb_putpixel(x + col, y + row, color);
             }
         }
