@@ -1,5 +1,9 @@
 # sakatsOS (x86_64 Hobby Operating System)
 
+[![Build sakatsOS ISO](https://github.com)](https://github.com)
+![Architecture](https://shields.io)
+![License](https://shields.io)
+
 **sakatsOS** is a 64-bit x86_64 operating system written from scratch in C and x86_64 Assembly without relying on any existing OS kernel or standard C library (`-ffreestanding`). It boots on both QEMU and real x86_64 PC hardware via GRUB (Multiboot2) and features a double-buffered GUI desktop environment, preemptive multitasking, Ring 3 user-space isolation, an ELF64 executable loader, and persistent ATA disk storage.
 
 ---
